@@ -79,6 +79,8 @@ def result_predicate(filters, comparison, db, *, path=None):
     # SQLite can otherwise choose (status, snapshot) and read every successful
     # result before testing the plugin. Keep the more selective plugin seek.
     results = ArchiveResult.objects.order_by()
+    if path == "output_files":
+        results = results.with_files()
     if filters.get("plugin") and connections[db].vendor == "sqlite":
         if "status" in filters:
             results = results.filter(models.Case(models.When(status=filters.pop("status"), then=True), default=False))
@@ -188,5 +190,11 @@ def advanced_term(rules, field, lookup, text, stack, db):
     negative = lookup in NEGATIVE_LOOKUPS
     lookup, value = clean_field_value(model_fields()[field][0], spec, NEGATIVE_LOOKUPS.get(lookup, lookup), value)
     path = field.removeprefix("archiveresult__")
-    predicate = result_predicate(filters, Q(**{f"{path}__{lookup}": value}), db, path=path)
+    if path == "output_files":
+        from archivebox.search.language import reported_file_predicate
+
+        comparison = reported_file_predicate(lookup, value, db)
+    else:
+        comparison = Q(**{f"{path}__{lookup}": value})
+    predicate = result_predicate(filters, comparison, db, path=path)
     return ~predicate if negative else predicate
